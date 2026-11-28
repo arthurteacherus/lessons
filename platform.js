@@ -205,17 +205,24 @@ if (typeof module !== "undefined") module.exports = { lcMd5Hex };
       const prev = await kvGet("project");
       if (prev) await kvSet("project-prev", prev); // страховка: предыдущий проект остаётся в хранилище
       await kvSet("project", text);
+      project._lastLen = null;
       return { ok: true, text, path: PROJECT_PATH };
     },
     save: async (_path, text) => {
       try {
         await ready;
-        const prev = await kvGet("project");
+        // длину прошлой версии помним в памяти: читать весь проект (десятки МБ) из хранилища при каждом
+        // сохранении долго и тормозит ввод; из хранилища читаем только один раз за сеанс
+        if (project._lastLen == null) {
+          const prev = await kvGet("project");
+          project._lastLen = prev ? prev.length : 0;
+        }
         // та же защита, что на ноутбуке: не затираем большой проект «пустым» состоянием
-        if (prev && prev.length > 50000 && text.length < prev.length * 0.05) {
+        if (project._lastLen > 50000 && text.length < project._lastLen * 0.05) {
           return { ok: false, error: "Отказ сохранять: новые данные почти пустые, а в хранилище уже есть проект." };
         }
         await kvSet("project", text);
+        project._lastLen = text.length;
         return { ok: true };
       } catch (e) {
         return { ok: false, error: errMsg(e) };
@@ -225,6 +232,7 @@ if (typeof module !== "undefined") module.exports = { lcMd5Hex };
       try {
         await ready;
         await kvSet("project", text);
+        project._lastLen = text.length;
         downloadBlob(new Blob([text], { type: "application/json" }), suggestedName || "Мои уроки.json");
         return { ok: true, path: PROJECT_PATH };
       } catch (e) {
