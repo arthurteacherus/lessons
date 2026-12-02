@@ -334,6 +334,44 @@ if (typeof module !== "undefined") module.exports = { lcMd5Hex };
       return { ok: true, fileName };
     },
     // «Отправить урок»: системное меню «Поделиться» (там выбирается мессенджер и файл уходит сразу)
+    // Фото проверки тетрадей — только в памяти этого устройства (IndexedDB), в проект и на Диск не попадают.
+    photoPut: async (id, data) => {
+      try {
+        await kvSet("nbphoto:" + id, data);
+        return { ok: true };
+      } catch (e) {
+        return { ok: false, error: String((e && e.message) || e) };
+      }
+    },
+    photoGet: async (id) => {
+      try {
+        const data = await kvGet("nbphoto:" + id);
+        return data ? { ok: true, data } : { ok: false, error: "нет файла" };
+      } catch (e) {
+        return { ok: false, error: String((e && e.message) || e) };
+      }
+    },
+    photoDel: async (ids) => {
+      try {
+        for (const id of Array.isArray(ids) ? ids : [ids]) await kvDel("nbphoto:" + id);
+        return { ok: true };
+      } catch (e) {
+        return { ok: false, error: String((e && e.message) || e) };
+      }
+    },
+    photoStats: async () => {
+      try {
+        const keys = (await kvKeys()).filter((k) => String(k).startsWith("nbphoto:") && !/.[ts]$/.test(String(k)));
+        let bytes = 0;
+        for (const k of keys) {
+          const v = await kvGet(k);
+          bytes += (v && (v.byteLength || v.size)) || 0;
+        }
+        return { ok: true, count: keys.length, bytes };
+      } catch (e) {
+        return { ok: false, error: String((e && e.message) || e) };
+      }
+    },
     shareDocument: async ({ fileName, html, text }) => {
       const file = new File(["﻿" + html], fileName, { type: "application/msword" });
       try {
